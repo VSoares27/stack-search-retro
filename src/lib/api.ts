@@ -12,7 +12,7 @@ export async function searchApi(query: string, method?: RetrievalModel): Promise
   }
 
   try {
-    response = await fetch(`${API_BASE}/api/search?${params.toString()}`, { signal: AbortSignal.timeout(10000) })
+    response = await fetch(`${API_BASE}/api/search?${params.toString()}`, { signal: AbortSignal.timeout(30000) })
   } catch {
     throw new ApiUnavailableError('Backend do RETRØVA não respondeu.')
   }
@@ -53,12 +53,24 @@ export interface IngestApiResponse {
   totalCorpus: number
 }
 
+export interface IngestStatusApiResponse {
+  isFetching: boolean
+  tags: Record<string, { status: string; docsAdded?: number; error?: string }>
+  corpusSize: number
+}
+
+export async function ingestStatusApi(): Promise<IngestStatusApiResponse> {
+  const response = await fetch(`${API_BASE}/api/ingest-status`, { signal: AbortSignal.timeout(5000) })
+  if (!response.ok) throw new ApiUnavailableError('Status de ingestão indisponível.')
+  return response.json()
+}
+
 export async function ingestApi(tags: string | string[], limit = 50): Promise<IngestApiResponse> {
   const response = await fetch(`${API_BASE}/api/ingest`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ tags, limit }),
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(120000),
   })
 
   if (!response.ok) {

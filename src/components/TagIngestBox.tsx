@@ -26,11 +26,20 @@ export default function TagIngestBox({ onSuccess, compact = false }: TagIngestBo
     try {
       const response = await ingestApi(clean, 50)
       const total = response.totalIngested
-      setStatusMessage(`✓ Sucesso! ${total} perguntas indexadas. Total no corpus: ${response.totalCorpus}`)
-      setTagInput('')
-      setShowSuccessPopup(true)
-      if (onSuccess) {
-        onSuccess(response.totalCorpus)
+      const tagErrors = response.tagsProcessed?.filter((t) => t.error) ?? []
+      if (total === 0 && tagErrors.length > 0) {
+        setIsError(true)
+        setStatusMessage(`Erro: ${tagErrors.map((t) => `[${t.tag}] ${t.error}`).join(' | ')}`)
+      } else if (total === 0) {
+        setIsError(true)
+        setStatusMessage(`Nenhuma pergunta encontrada para "${clean}". Verifique o nome exato da tag no Stack Overflow.`)
+      } else {
+        setStatusMessage(`✓ Sucesso! ${total} perguntas indexadas. Total no corpus: ${response.totalCorpus}`)
+        setTagInput('')
+        setShowSuccessPopup(true)
+        if (onSuccess) {
+          onSuccess(response.totalCorpus)
+        }
       }
     } catch (err) {
       setIsError(true)

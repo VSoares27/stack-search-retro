@@ -16,6 +16,8 @@ interface ResultsScreenProps {
   queryTimeMs: number
   isDemoMode: boolean
   isSearching: boolean
+  /** true enquanto o backend está coletando documentos em background */
+  isAutoIngesting?: boolean
   parsedQuery?: string
   retrievalModel?: RetrievalModel
   onModelChange?: (model: RetrievalModel) => void
@@ -34,7 +36,13 @@ function sortResults(results: StackOverflowResult[], sortBy: SortOption): StackO
       return sorted.sort((a, b) => b.comments - a.comments)
     case 'relevance':
     default:
-      return sorted.sort((a, b) => b.relevance - a.relevance)
+      return sorted.sort((a, b) => {
+        if (a.similarityScore !== undefined && b.similarityScore !== undefined) {
+          if (b.similarityScore !== a.similarityScore) return b.similarityScore - a.similarityScore
+        }
+        if (b.relevance !== a.relevance) return b.relevance - a.relevance
+        return b.score - a.score
+      })
   }
 }
 
@@ -48,6 +56,7 @@ export default function ResultsScreen({
   queryTimeMs,
   isDemoMode,
   isSearching,
+  isAutoIngesting = false,
   parsedQuery,
   retrievalModel = 'tfidf',
   onModelChange,
@@ -99,7 +108,12 @@ export default function ResultsScreen({
           MODO DEMONSTRAÇÃO — backend offline, exibindo dados de exemplo
         </p>
       )}
-      {!isDemoMode && <div className="mb-6" />}
+      {isAutoIngesting && !isDemoMode && !isSearching && (
+        <p className="mb-6 inline-flex max-w-full flex-wrap items-center gap-2 border-2 border-cyan bg-panel2 px-3 py-1 font-pixel text-[9px] text-cyan animate-pulse">
+          ◈ EXPANDINDO CORPUS — coletando mais documentos do Stack Overflow em background...
+        </p>
+      )}
+      {!isDemoMode && !isAutoIngesting && <div className="mb-6" />}
 
       <div className="mb-6">
         <AcademicPanel
@@ -126,7 +140,7 @@ export default function ResultsScreen({
           onCorpusUpdated={onCorpusUpdated}
         />
 
-        <main>
+        <main className="min-w-0">
           <ResultsList results={filteredResults} query={submittedQuery} onViewDetails={onViewDetails} />
         </main>
       </div>

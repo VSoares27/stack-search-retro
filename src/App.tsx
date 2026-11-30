@@ -5,7 +5,7 @@ import HomeScreen from './components/HomeScreen'
 import ResultsScreen from './components/ResultsScreen'
 import DocumentView from './components/DocumentView'
 import { mockResults, totalIndexedDocuments } from './data/mockResults'
-import { searchApi, statsApi, ApiUnavailableError } from './lib/api'
+import { searchApi, statsApi, ingestStatusApi, ApiUnavailableError } from './lib/api'
 import type { StackOverflowResult, RetrievalModel } from './types'
 import loadingIcon from './assets/loading-icon.svg'
 
@@ -82,6 +82,8 @@ export default function App() {
   const [isDemoMode, setIsDemoMode] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
   const [retrievalModel, setRetrievalModel] = useState<RetrievalModel>('tfidf')
+  // Estado do auto-ingest em background
+  const [isAutoIngesting, setIsAutoIngesting] = useState(false)
 
   useEffect(() => {
     statsApi()
@@ -93,6 +95,24 @@ export default function App() {
       })
       .catch(() => setIsDemoMode(true))
   }, [])
+
+  // Polling do status de auto-ingest: verifica a cada 5 s se há coleta em background.
+  // Quando a coleta termina, atualiza o totalIndexed para refletir o corpus expandido.
+  useEffect(() => {
+    if (isDemoMode) return
+    const interval = setInterval(() => {
+      ingestStatusApi()
+        .then((status) => {
+          setIsAutoIngesting(status.isFetching)
+          if (!status.isFetching) {
+            // Corpus pode ter crescido — atualiza o contador
+            setTotalIndexed((prev) => Math.max(prev, status.corpusSize))
+          }
+        })
+        .catch(() => { /* ignora falhas de polling */ })
+    }, 5000)
+    return () => clearInterval(interval)
+  }, [isDemoMode])
 
   const executeSearch = async (searchQuery: string, modelToUse: RetrievalModel) => {
     if (searchQuery.trim().length === 0 || isSearching) return
@@ -162,7 +182,7 @@ export default function App() {
   }
 
   return (
-    <div className="relative min-h-screen bg-base bg-grid text-cream">
+    <div className="relative min-h-screen overflow-x-hidden bg-base bg-grid text-cream">
       <div className="crt-overlay" />
       {isSearching && (
         <div role="status" aria-live="polite" className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-base/95 text-cyan">
@@ -203,6 +223,7 @@ export default function App() {
             queryTimeMs={queryTimeMs}
             isDemoMode={isDemoMode}
             isSearching={isSearching}
+            isAutoIngesting={isAutoIngesting}
             parsedQuery={parsedQuery}
             retrievalModel={retrievalModel}
             onModelChange={handleModelChange}

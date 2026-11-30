@@ -9,6 +9,7 @@
 html,
 body {
   background-color: #1a1035;
+  overflow-x: hidden;
 }
 
 body {
