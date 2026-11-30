@@ -44,6 +44,19 @@ export function executeTfidfQuery(rawQuery: string): TfidfRetrievalResult {
     }
   }
 
+  // Mapeia cada radical (stem) de volta para o termo legível digitado pelo usuário
+  const stemToDisplay = new Map<string, string>()
+  for (const rawToken of positiveTokens) {
+    const cleanToken = rawToken.toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '')
+    if (!cleanToken) continue
+    const { terms: tokenStems } = preprocess(rawToken, lang)
+    for (const s of tokenStems) {
+      if (!stemToDisplay.has(s)) {
+        stemToDisplay.set(s, cleanToken)
+      }
+    }
+  }
+
   // Preprocessa termos positivos da consulta
   const { terms: processedPositive } = preprocess(positiveTokens.join(' '), lang)
   // Preprocessa termos negativos (se houver operador NOT)
@@ -75,7 +88,11 @@ export function executeTfidfQuery(rawQuery: string): TfidfRetrievalResult {
       const wq = tf * idf
       queryWeights.set(term, wq)
       queryNormSq += wq * wq
-      queryWeightsDetails.push({ term, weight: Number(wq.toFixed(4)), idf: Number(idf.toFixed(4)) })
+      queryWeightsDetails.push({
+        term: stemToDisplay.get(term) ?? term,
+        weight: Number(wq.toFixed(4)),
+        idf: Number(idf.toFixed(4)),
+      })
     }
   }
 
@@ -110,20 +127,31 @@ export function executeTfidfQuery(rawQuery: string): TfidfRetrievalResult {
   }
 
   // Normalização por Cosseno: CosineSim = (q · d) / (||q|| * ||d||)
+  // Fator de coordenação (coord): (termos_encontrados / total_termos_query)^2
+  // Garante que documentos que contêm todos os termos da busca fiquem acima de
+  // documentos curtos que contêm apenas um subconjunto dos termos.
+  const totalQueryTerms = queryWeights.size
   const results: TfidfMatchItem[] = []
 
   for (const [docId, dot] of dotProducts.entries()) {
-    const docNorm = getDocNorm(docId) || 1.0
+    const docNorm = getDocNorm(docId)
+    // docNorm === 0 significa documento sem termos indexáveis — cosineSim indefinido, pular
+    if (docNorm === 0) continue
     const denom = queryNorm * docNorm
     const cosineSim = denom > 0 ? dot / denom : 0
-    const boundedSim = Math.max(0, Math.min(1, cosineSim))
+    const matchedTerms = Array.from(matchedTermsByDoc.get(docId) ?? []).map(
+      (t) => stemToDisplay.get(t) ?? t,
+    )
+    const coord = totalQueryTerms > 1 ? Math.pow(matchedTerms.length / totalQueryTerms, 2) : 1
+    const adjustedSim = cosineSim * coord
+    const boundedSim = Math.max(0, Math.min(1, adjustedSim))
     const relevance = Math.min(100, Math.max(1, Math.round(boundedSim * 100)))
 
     results.push({
       docId,
       similarityScore: Number(boundedSim.toFixed(4)),
       relevance,
-      matchedTerms: Array.from(matchedTermsByDoc.get(docId) ?? []),
+      matchedTerms,
     })
   }
 

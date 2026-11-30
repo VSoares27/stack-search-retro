@@ -8,6 +8,7 @@ import type { Lang } from '../types.js'
 export interface ProcessedText {
   lang: Lang
   terms: string[]
+  surfaceTerms: string[]
 }
 export function preprocess(rawText: string, langHint?: Lang): ProcessedText {
   const lang = langHint ?? detectLang(rawText)
@@ -15,5 +16,5 @@ export function preprocess(rawText: string, langHint?: Lang): ProcessedText {
   const tokens = tokenize(normalized)
   const withoutStopwords = removeStopwords(tokens, lang)
   const terms = stemTokens(withoutStopwords, lang)
-  return { lang, terms }
+  return { lang, terms, surfaceTerms: withoutStopwords }
 }
