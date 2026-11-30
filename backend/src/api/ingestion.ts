@@ -3,6 +3,7 @@ import { env } from '../config/env.js'
 import { fetchStackOverflowQuestions } from '../stackoverflow/stackoverflowClient.js'
 import { ingestQuestions, corpusSize } from '../corpus/corpusManager.js'
 import { buildInvertedIndex, vocabularySize, topVocabulary } from '../index/invertedIndex.js'
+import { getAllTagStates } from '../search/autoIngest.js'
 
 export const ingestionRouter = Router()
 
@@ -49,7 +50,18 @@ ingestionRouter.post('/ingest', async (req, res) => {
       }
     }
 
-    const indexResult = buildInvertedIndex()
+    const errors = tagResults.filter((t) => t.error).map((t) => `[${t.tag}]: ${t.error}`)
+    if (totalIngested === 0 && errors.length > 0) {
+      res.status(502).json({
+        error: `Falha na coleta: ${errors.join(' | ')}`,
+        tagsProcessed: tagResults,
+      })
+      return
+    }
+
+    const indexResult = totalIngested > 0
+      ? buildInvertedIndex()
+      : { documentsProcessed: 0, vocabularySize: vocabularySize() }
 
     res.json({
       success: true,
@@ -70,5 +82,22 @@ ingestionRouter.get('/stats', (_req, res) => {
     vocabularySize: vocabularySize(),
     topTerms: topVocabulary(10),
     retrievalModel: env.retrievalModel,
+  })
+})
+
+/**
+ * GET /api/ingest-status
+ * Retorna o estado do auto-ingest por tag:
+ *   - isFetching: se há alguma coleta em andamento agora
+ *   - tags: mapa { tag → { status, docsAdded?, error? } }
+ *   - corpusSize: tamanho atual do corpus
+ */
+ingestionRouter.get('/ingest-status', (_req, res) => {
+  const tagStates = getAllTagStates()
+  const isFetching = Object.values(tagStates).some((s) => s.status === 'fetching')
+  res.json({
+    isFetching,
+    tags: tagStates,
+    corpusSize: corpusSize(),
   })
 })

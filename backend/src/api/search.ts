@@ -4,6 +4,7 @@ import { parseQuery } from '../search/queryParser.js'
 import { executeBooleanQuery } from '../search/booleanRetrieval.js'
 import { executeTfidfQuery } from '../search/tfidfRetrieval.js'
 import { getDocumentById, corpusSize, getAllDocuments } from '../corpus/corpusManager.js'
+import { detectTagsFromQuery, scheduleAutoIngest } from '../search/autoIngest.js'
 import type { SearchResponse, SearchResultItem, RetrievalModel } from '../types.js'
 
 export const searchRouter = Router()
@@ -15,6 +16,19 @@ searchRouter.get('/search', (req, res) => {
   const activeModel: RetrievalModel = requestedModel === 'boolean' ? 'boolean' : 'tfidf'
 
   const isMatchAll = rawQuery === '*' || rawQuery.toLowerCase() === 'all' || rawQuery.toLowerCase() === 'todos' || rawQuery === ''
+  const rawLimit = Number(req.query.limit ?? 100)
+  const resultLimit = Number.isInteger(rawLimit) && rawLimit > 0 && rawLimit <= 500 ? rawLimit : 100
+
+  // Auto-ingest em background: detecta tags da query e enfileira coleta se necessário.
+  // Executado aqui (antes de qualquer modelo) para cobrir TF-IDF, Booleano e match-all.
+  // Fire-and-forget — NÃO bloqueia a resposta de busca.
+  if (!isMatchAll) {
+    const detectedTags = detectTagsFromQuery(rawQuery)
+    const queued = scheduleAutoIngest(detectedTags)
+    if (queued.length > 0) {
+      console.log(`[search] Auto-ingest enfileirado para: [${queued.join(', ')}]`)
+    }
+  }
 
   if (isMatchAll) {
     const allDocs = getAllDocuments()
@@ -30,7 +44,7 @@ searchRouter.get('/search', (req, res) => {
       similarityScore: 1.0,
       url: doc.link,
       matchedTerms: [doc.tag],
-    })).sort((a, b) => b.score - a.score)
+    })).sort((a, b) => b.score - a.score).slice(0, resultLimit)
 
     const response: SearchResponse = {
       query: rawQuery || '*',
@@ -70,10 +84,15 @@ searchRouter.get('/search', (req, res) => {
         } as SearchResultItem
       })
       .filter((item): item is SearchResultItem => item !== null)
+      // Ordena primariamente pelo similarityScore (cosseno exato, float),
+      // usando score do SO apenas como desempate secundário
       .sort((a, b) => {
-        if (b.relevance !== a.relevance) return b.relevance - a.relevance
+        const simA = a.similarityScore ?? 0
+        const simB = b.similarityScore ?? 0
+        if (simB !== simA) return simB - simA
         return b.score - a.score
       })
+      .slice(0, resultLimit)
 
     const parsedDisplay = tfidfResult.queryWeights.length > 0
       ? tfidfResult.queryWeights.map((w) => `${w.term} (IDF: ${w.idf})`).join(' + ')
@@ -137,6 +156,7 @@ searchRouter.get('/search', (req, res) => {
       if (b.relevance !== a.relevance) return b.relevance - a.relevance
       return b.score - a.score
     })
+    .slice(0, resultLimit)
 
   const response: SearchResponse = {
     query: rawQuery,

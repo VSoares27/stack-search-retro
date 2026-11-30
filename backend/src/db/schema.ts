@@ -1,11 +1,47 @@
-import Database from 'better-sqlite3'
+import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { env } from '../config/env.js'
 
 mkdirSync(dirname(env.dbPath), { recursive: true })
 
-export const db = new Database(env.dbPath)
+const rawDb = new DatabaseSync(env.dbPath, {
+  allowBareNamedParameters: true,
+  allowUnknownNamedParameters: true,
+})
+
+// Wrapper compatível com a interface usada no projeto (pragma, transaction, exec, prepare)
+export const db = {
+  exec(sql: string): void {
+    rawDb.exec(sql)
+  },
+  prepare(sql: string): StatementSync {
+    return rawDb.prepare(sql)
+  },
+  pragma(sql: string): void {
+    rawDb.exec(`PRAGMA ${sql}`)
+  },
+  transaction<TArgs extends unknown[], TReturn>(
+    fn: (...args: TArgs) => TReturn,
+  ): (...args: TArgs) => TReturn {
+    return (...args: TArgs): TReturn => {
+      rawDb.exec('BEGIN IMMEDIATE')
+      try {
+        const result = fn(...args)
+        rawDb.exec('COMMIT')
+        return result
+      } catch (err) {
+        try {
+          rawDb.exec('ROLLBACK')
+        } catch {
+          // ignora erro se não houver transação ativa
+        }
+        throw err
+      }
+    }
+  },
+}
+
 db.pragma('journal_mode = WAL')
 db.exec(`
   CREATE TABLE IF NOT EXISTS documents (
@@ -25,6 +61,7 @@ db.exec(`
 
   CREATE TABLE IF NOT EXISTS terms (
     term           TEXT PRIMARY KEY,
+    display_term   TEXT,
     document_freq  INTEGER NOT NULL DEFAULT 0,
     idf            REAL NOT NULL DEFAULT 0
   );
@@ -53,6 +90,11 @@ try {
   // Coluna já existe
 }
 try {
+  db.exec(`ALTER TABLE terms ADD COLUMN display_term TEXT;`)
+} catch {
+  // Coluna já existe
+}
+try {
   db.exec(`ALTER TABLE postings ADD COLUMN term_freq INTEGER NOT NULL DEFAULT 1;`)
 } catch {
   // Coluna já existe
@@ -63,8 +105,8 @@ try {
   // Coluna já existe
 }
 
-const statementCache = new Map<string, Database.Statement>()
-export function getCachedStatement(sql: string): Database.Statement {
+const statementCache = new Map<string, StatementSync>()
+export function getCachedStatement(sql: string): StatementSync {
   let stmt = statementCache.get(sql)
   if (!stmt) {
     stmt = db.prepare(sql)

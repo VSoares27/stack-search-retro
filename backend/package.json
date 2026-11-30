@@ -8,6 +8,7 @@
     "build": "tsc -b",
     "start": "node dist/server.js",
     "ingest": "tsc -b && node dist/scripts/ingest.js",
+    "ingest:large": "tsc -b && node dist/scripts/ingest-large.js",
     "seed": "tsc -b && node dist/scripts/seed.js",
     "check:so": "tsc -b && node dist/scripts/checkStackOverflow.js"
   },
@@ -16,7 +17,9 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
-    "natural": "^8.0.1"
+    "natural": "^8.0.1",
+    "node-gyp": "^13.1.0",
+    "rebuild": "^0.1.2"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.11",
