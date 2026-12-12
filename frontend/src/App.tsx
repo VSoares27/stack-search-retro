@@ -182,7 +182,7 @@ export default function App() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-base bg-grid text-cream">
+    <div className="relative flex min-h-screen flex-col overflow-x-hidden bg-base bg-grid text-cream">
       <div className="crt-overlay" />
       {isSearching && (
         <div role="status" aria-live="polite" className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-base/95 text-cyan">
@@ -192,7 +192,7 @@ export default function App() {
       )}
       <Header onLogoClick={handleLogoClick} />
 
-      <main>
+      <main className="flex-1 pb-12">
         {searchError && (
           <p role="alert" className="mx-auto mt-4 max-w-3xl border-2 border-pink bg-panel2 p-4 font-mono text-sm text-cream">
             {searchError}

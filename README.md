@@ -13,11 +13,12 @@ Recuperação da Informação (corpus → pré-processamento → vocabulário �
 ## Arquitetura
 
 ```
-frontend (React + TS + Tailwind)
-        │  fetch /api/search?q=...&method=tfidf, /api/stats, /api/document/:id
+frontend/ (React + TS + Tailwind)
+        │  fetch /api/search?q=...&method=tfidf, /api/stats, /api/document/:id, /api/ingest, /api/ingest-status
         ▼
-backend (Node + Express + TS)
+backend/ (Node + Express + TS)
         │
+        ├── db/schema.ts                        → SQLite nativo (node:sqlite / DatabaseSync)
         ├── stackoverflow/stackoverflowClient.ts → Coleta paginada via Stack Exchange API v2.3
         ├── corpus/corpusManager.ts             → Persistência do corpus (SQLite)
         ├── processing/                         → Normalizer → Tokenizer → Stopwords → Stemmer
@@ -85,6 +86,7 @@ npm run dev      # sobe a API em http://localhost:3001
 ### 2. Frontend
 
 ```bash
+cd frontend
 cp .env.example .env   # aponta VITE_API_URL para o backend
 npm install
 npm run dev            # http://localhost:5173
@@ -98,7 +100,7 @@ apresentação por falta de conexão.
 
 | Conceito                  | Onde                                              |
 |---------------------------|----------------------------------------------------|
-| Corpus                    | `backend/src/corpus/corpusManager.ts` + tabela `documents` |
+| Corpus                    | `backend/src/corpus/corpusManager.ts` + `backend/src/db/schema.ts` (`node:sqlite`) |
 | Tokenização                | `backend/src/processing/tokenizer.ts`             |
 | Normalização                | `backend/src/processing/normalizer.ts`            |
 | Stop words                 | `backend/src/processing/stopwords.ts` (EN + PT, incluindo `'us'`) |
@@ -108,7 +110,7 @@ apresentação por falta de conexão.
 | Modelo Vetorial (TF-IDF + Cosseno + Coord) | `backend/src/search/tfidfRetrieval.ts`            |
 | Auto-Ingest em Background  | `backend/src/search/autoIngest.ts` + `GET /api/ingest-status` |
 | Busca Booleana (AND/OR/NOT)| `backend/src/search/queryParser.ts` + `booleanRetrieval.ts` |
-| Painel acadêmico           | `GET /api/stats` + `src/components/AcademicPanel.tsx` |
+| Painel acadêmico           | `GET /api/stats` + `frontend/src/components/AcademicPanel.tsx` |
 
 ## Estrutura de telas (frontend)
 
